@@ -1,0 +1,4 @@
+# Link this folder to your remote project:
+# supabase link --project-ref traybgperdtzvthjaolc
+
+project_id = "traybgperdtzvthjaolc"

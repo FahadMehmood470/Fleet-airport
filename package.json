@@ -1,0 +1,14 @@
+{
+  "name": "fleet-airport",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "admin": "npm run dev -w @fleet/admin",
+    "customer": "npm run start -w @fleet/customer",
+    "driver": "npm run start -w @fleet/driver",
+    "test": "npm run test -w @fleet/admin"
+  }
+}

@@ -1,0 +1,22 @@
+/** Great-circle distance between two WGS84 points (kilometers). */
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+/**
+ * Rough road ETA from straight-line km (not actual routing).
+ * `avgKmh` ~ urban mix; `roadFactor` approximates non-uniform routes.
+ */
+export function roughEtaMinutes(km: number, avgKmh = 28, roadFactor = 1.35): number {
+  const adjustedKm = km * roadFactor;
+  const hours = adjustedKm / avgKmh;
+  return Math.max(1, Math.round(hours * 60));
+}
