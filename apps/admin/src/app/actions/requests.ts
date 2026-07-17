@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { dbInsert, dbUpdate } from "@/lib/supabase/db";
 import { createAdminDataClient } from "@/lib/supabase/admin-data";
-import { requireAdmin } from "@/lib/auth";
+import { requireOpsAdmin } from "@/lib/auth";
 import type { Database } from "@fleet/shared";
 
 type RequestStatus = Database["public"]["Enums"]["request_status"];
@@ -13,7 +13,7 @@ export async function updateCustomerRequest(input: {
   status: RequestStatus;
   adminNotes: string | null;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const { error } = await dbUpdate(supabase, "customer_requests", {
@@ -51,7 +51,7 @@ export async function approveCustomerRequestWithOptionalCharge(input: {
   chargeAmount?: number;
   chargeCurrency?: string;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const { data: reqData, error: rErr } = await supabase

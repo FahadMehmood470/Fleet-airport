@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,7 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { resolveUserRole } from "@fleet/mobile";
+import { resolveUserRole, useSweetAlert } from "@fleet/mobile";
 import { supabase } from "../supabase";
 import type { DriverScreenProps } from "../navigationTypes";
 
@@ -18,12 +17,13 @@ export function LoginScreen({ navigation }: DriverScreenProps<"Login">) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const sweet = useSweetAlert();
 
   async function signIn() {
     setLoading(true);
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      Alert.alert("Sign in failed", error.message);
+      sweet.error("Sign in failed", error.message);
       setLoading(false);
       return;
     }
@@ -35,7 +35,7 @@ export function LoginScreen({ navigation }: DriverScreenProps<"Login">) {
     const role = await resolveUserRole(supabase, user);
     if (role !== "driver") {
       await supabase.auth.signOut();
-      Alert.alert("Wrong account", "This app is for drivers only. Use the customer app instead.");
+      sweet.error("Wrong account", "This app is for drivers only. Use the customer app instead.");
       setLoading(false);
       return;
     }
@@ -48,11 +48,15 @@ export function LoginScreen({ navigation }: DriverScreenProps<"Login">) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.container}
     >
+      {sweet.SweetHost}
+      <View style={styles.heroGlow} />
+      <Text style={styles.kicker}>Driver</Text>
       <Text style={styles.title}>Fleet Airport</Text>
-      <Text style={styles.subtitle}>Driver</Text>
+      <Text style={styles.subtitle}>Assigned legs, navigation, and live location</Text>
       <TextInput
         style={styles.input}
         placeholder="Email"
+        placeholderTextColor="#94a3b8"
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
@@ -61,6 +65,7 @@ export function LoginScreen({ navigation }: DriverScreenProps<"Login">) {
       <TextInput
         style={styles.input}
         placeholder="Password"
+        placeholderTextColor="#94a3b8"
         secureTextEntry
         value={password}
         onChangeText={setPassword}
@@ -81,26 +86,48 @@ export function LoginScreen({ navigation }: DriverScreenProps<"Login">) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#0f172a" },
-  title: { fontSize: 28, fontWeight: "700", color: "#f8fafc" },
-  subtitle: { fontSize: 16, color: "#94a3b8", marginBottom: 32 },
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 28,
+    backgroundColor: "#07111f",
+  },
+  heroGlow: {
+    position: "absolute",
+    top: 90,
+    alignSelf: "center",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(37, 99, 235, 0.2)",
+  },
+  kicker: {
+    color: "#93c5fd",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    marginBottom: 8,
+  },
+  title: { fontSize: 34, fontWeight: "800", color: "#f8fafc" },
+  subtitle: { fontSize: 15, color: "#94a3b8", marginBottom: 28, marginTop: 8, lineHeight: 22 },
   input: {
-    backgroundColor: "#1e293b",
+    backgroundColor: "#122033",
     borderWidth: 1,
-    borderColor: "#334155",
-    borderRadius: 12,
-    padding: 14,
+    borderColor: "#243447",
+    borderRadius: 14,
+    padding: 15,
     marginBottom: 12,
     fontSize: 16,
     color: "#f1f5f9",
   },
   button: {
-    backgroundColor: "#3b82f6",
-    borderRadius: 12,
+    backgroundColor: "#2563eb",
+    borderRadius: 14,
     padding: 16,
     alignItems: "center",
     marginTop: 8,
   },
   buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });

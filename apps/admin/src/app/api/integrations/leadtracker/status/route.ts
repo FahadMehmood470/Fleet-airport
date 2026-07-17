@@ -1,4 +1,5 @@
 import { buildLeadtrackerJourneyStatus } from "@/lib/integrations/leadtracker/journey-status";
+import { authorizeSharedSecret } from "@/lib/security/shared-secret";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Database } from "@fleet/shared";
 
@@ -7,16 +8,12 @@ export const dynamic = "force-dynamic";
 
 const SOURCE = "leadtracker";
 
-function authorize(request: Request): boolean | "missing" {
-  const secret = process.env.LEADTRACKER_INTEGRATION_SECRET?.trim();
-  if (!secret) return "missing";
-  const auth = request.headers.get("authorization")?.trim();
-  if (auth === `Bearer ${secret}`) return true;
-  return request.headers.get("x-leadtracker-secret")?.trim() === secret;
-}
-
 export async function POST(request: Request) {
-  const auth = authorize(request);
+  const auth = authorizeSharedSecret(
+    request,
+    process.env.LEADTRACKER_INTEGRATION_SECRET,
+    "x-leadtracker-secret",
+  );
   if (auth === "missing") {
     return Response.json(
       { ok: false, error: "Integration secret not configured on Fleet server" },

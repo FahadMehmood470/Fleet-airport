@@ -8,11 +8,15 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { profile } = await requireAdmin();
-  const supabase = await createAdminDataClient();
+  // Run auth + badge count together so layout waits once, not twice sequentially
+  const [{ profile }, supabase] = await Promise.all([
+    requireAdmin(),
+    createAdminDataClient(),
+  ]);
+
   const { count: pendingRequestCount } = await supabase
     .from("customer_requests")
-    .select("*", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .eq("status", "pending");
 
   return (

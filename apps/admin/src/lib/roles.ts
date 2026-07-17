@@ -1,10 +1,11 @@
 import type { Database } from "@fleet/shared";
-import { STAFF_ROLES, USER_MANAGER_ROLES } from "@fleet/shared";
+import { OPS_ADMIN_ROLES, STAFF_ROLES, USER_MANAGER_ROLES } from "@fleet/shared";
 
 export type UserRole = Database["public"]["Enums"]["user_role"];
 
 const STAFF_SET = new Set<string>(STAFF_ROLES);
 const MANAGER_SET = new Set<string>(USER_MANAGER_ROLES);
+const OPS_SET = new Set<string>(OPS_ADMIN_ROLES);
 
 export function isStaffRole(role: UserRole | string | null | undefined): boolean {
   return role != null && STAFF_SET.has(role);
@@ -12,6 +13,10 @@ export function isStaffRole(role: UserRole | string | null | undefined): boolean
 
 export function canManageUsersRole(role: UserRole | string | null | undefined): boolean {
   return role != null && MANAGER_SET.has(role);
+}
+
+export function isOpsAdminRole(role: UserRole | string | null | undefined): boolean {
+  return role != null && OPS_SET.has(role);
 }
 
 export function canAssignRole(

@@ -33,7 +33,17 @@ export default function App() {
       setSession(s ?? null);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
+      void (async () => {
+        if (s?.user) {
+          const role = await resolveUserRole(supabase, s.user);
+          if (role !== "customer") {
+            await supabase.auth.signOut();
+            setSession(null);
+            return;
+          }
+        }
+        setSession(s);
+      })();
     });
     return () => sub.subscription.unsubscribe();
   }, []);

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdminDataClient } from "@/lib/supabase/admin-data";
-import { requireAdmin } from "@/lib/auth";
+import { requireOpsAdmin } from "@/lib/auth";
 import { assignDriverToLegCore } from "@/lib/dispatch/assign-driver-core";
 import {
   createJourneyCore,
@@ -30,7 +30,7 @@ export type CreateJourneyInput = {
 };
 
 export async function createJourney(input: CreateJourneyInput) {
-  const { user } = await requireAdmin();
+  const { user } = await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const result = await createJourneyCore(supabase, input, user.id);
@@ -48,7 +48,7 @@ export async function assignDriverToLeg(input: {
   vehicleId: string;
   journeyId: string;
 }) {
-  const { user } = await requireAdmin();
+  const { user } = await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const result = await assignDriverToLegCore(supabase, {
@@ -73,7 +73,7 @@ export async function createVehicle(input: {
   country: Country;
   capacity?: number;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const { error } = await dbInsert(supabase, "vehicles", {

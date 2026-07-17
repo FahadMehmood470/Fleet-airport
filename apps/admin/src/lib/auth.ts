@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "@fleet/shared";
-import { isUserManager, roleFromAppMetadata } from "@/lib/admin-access";
-import { canManageUsersRole, isStaffRole } from "@/lib/roles";
+import { isUserManager } from "@/lib/admin-access";
+import { canManageUsersRole, isOpsAdminRole, isStaffRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminProfile = Pick<
@@ -25,28 +25,22 @@ export async function requireAdmin(): Promise<{ user: User; profile: AdminProfil
     .maybeSingle();
 
   const profile = profileData as AdminProfile | null;
-  const metaRole = roleFromAppMetadata(user);
 
-  // Profile DB role wins — demoted users lose access even if JWT still says staff
+  // Profile DB role is required — never grant staff access from JWT metadata alone
   if (profile && isStaffRole(profile.role)) {
     return { user, profile };
   }
 
-  // Bootstrap only: staff JWT with no profile row yet
-  if (!profile && metaRole && isStaffRole(metaRole)) {
-    return {
-      user,
-      profile: {
-        id: user.id,
-        role: metaRole,
-        full_name: user.email?.split("@")[0] ?? "Staff",
-        email: user.email ?? null,
-      },
-    };
-  }
-
   await supabase.auth.signOut();
   redirect("/login?error=not_admin");
+}
+
+export async function requireOpsAdmin(): Promise<{ user: User; profile: AdminProfile }> {
+  const session = await requireAdmin();
+  if (!isOpsAdminRole(session.profile.role)) {
+    redirect("/journeys?error=ops_required");
+  }
+  return session;
 }
 
 export async function requireUserManager(): Promise<{ user: User; profile: AdminProfile }> {

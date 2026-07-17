@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,6 +10,7 @@ import {
 import MapView, { Marker, Polyline } from "react-native-maps";
 import * as Location from "expo-location";
 import { useFocusEffect } from "@react-navigation/native";
+import { ActionCard, StatusBanner } from "@fleet/mobile";
 import { supabase } from "../supabase";
 import type { CustomerScreenProps } from "../navigationTypes";
 import {
@@ -30,6 +32,8 @@ type LegData = {
   leg_assignments: { driver_id: string }[] | null;
 };
 
+type LatLng = { lat: number; lng: number };
+
 export function TrackDriverScreen({
   navigation,
   route,
@@ -43,17 +47,14 @@ export function TrackDriverScreen({
     lng: number;
     updated_at: string;
   } | null>(null);
-  const [geocodedPickup, setGeocodedPickup] = useState<{ lat: number; lng: number } | null>(
-    null,
-  );
-  const [geocodedDropoff, setGeocodedDropoff] = useState<{ lat: number; lng: number } | null>(
-    null,
-  );
+  const [geocodedPickup, setGeocodedPickup] = useState<LatLng | null>(null);
+  const [geocodedDropoff, setGeocodedDropoff] = useState<LatLng | null>(null);
   const [roadRoute, setRoadRoute] = useState<{
     distanceKm: number;
     durationMinutes: number;
     polyline: Array<{ latitude: number; longitude: number }>;
   } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadLeg = useCallback(async () => {
     setLoadError(null);
@@ -81,11 +82,10 @@ export function TrackDriverScreen({
       return;
     }
 
-    const row = data as LegData;
+    const row = data as unknown as LegData;
     setLeg(row);
 
     const perm = await Location.requestForegroundPermissionsAsync();
-
     const driverId = row.leg_assignments?.[0]?.driver_id;
     if (driverId) {
       const { data: pos } = await supabase
@@ -96,36 +96,26 @@ export function TrackDriverScreen({
       if (pos) setDriverPos(pos);
     }
 
-    if (perm.status === "granted") {
-      if (row.pickup_lat == null || row.pickup_lng == null) {
-        try {
-          const r = await Location.geocodeAsync(row.pickup_address);
-          if (r[0]) setGeocodedPickup({ lat: r[0].latitude, lng: r[0].longitude });
-        } catch {
-          setGeocodedPickup(null);
-        }
-      } else {
-        setGeocodedPickup({ lat: row.pickup_lat, lng: row.pickup_lng });
+    async function resolvePoint(
+      lat: number | null,
+      lng: number | null,
+      address: string,
+    ): Promise<LatLng | null> {
+      if (lat != null && lng != null) return { lat, lng };
+      if (perm.status !== "granted") return null;
+      try {
+        const r = await Location.geocodeAsync(address);
+        if (r[0]) return { lat: r[0].latitude, lng: r[0].longitude };
+      } catch {
+        return null;
       }
-
-      if (row.dropoff_lat == null || row.dropoff_lng == null) {
-        try {
-          const r = await Location.geocodeAsync(row.dropoff_address);
-          if (r[0]) setGeocodedDropoff({ lat: r[0].latitude, lng: r[0].longitude });
-        } catch {
-          setGeocodedDropoff(null);
-        }
-      } else {
-        setGeocodedDropoff({ lat: row.dropoff_lat, lng: row.dropoff_lng });
-      }
-    } else {
-      if (row.pickup_lat != null && row.pickup_lng != null) {
-        setGeocodedPickup({ lat: row.pickup_lat, lng: row.pickup_lng });
-      }
-      if (row.dropoff_lat != null && row.dropoff_lng != null) {
-        setGeocodedDropoff({ lat: row.dropoff_lat, lng: row.dropoff_lng });
-      }
+      return null;
     }
+
+    setGeocodedPickup(await resolvePoint(row.pickup_lat, row.pickup_lng, row.pickup_address));
+    setGeocodedDropoff(
+      await resolvePoint(row.dropoff_lat, row.dropoff_lng, row.dropoff_address),
+    );
   }, [legId]);
 
   useFocusEffect(
@@ -206,42 +196,42 @@ export function TrackDriverScreen({
     }
 
     let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token || cancelled) return;
 
-    (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token || cancelled) return;
+        const q = new URLSearchParams({
+          originLat: String(driverPos.lat),
+          originLng: String(driverPos.lng),
+        });
 
-      const q = new URLSearchParams({
-        originLat: String(driverPos.lat),
-        originLng: String(driverPos.lng),
-        destLat: String(target.lat),
-        destLng: String(target.lng),
-      });
-
-      try {
-        const res = await fetch(
-          `${adminBase}/api/legs/${legId}/directions?${q.toString()}`,
-          { headers: { Authorization: `Bearer ${session.access_token}` } },
-        );
-        if (!res.ok) {
+        try {
+          const res = await fetch(
+            `${adminBase}/api/legs/${legId}/directions?${q.toString()}`,
+            { headers: { Authorization: `Bearer ${session.access_token}` } },
+          );
+          if (!res.ok) {
+            if (!cancelled) setRoadRoute(null);
+            return;
+          }
+          const data = (await res.json()) as {
+            distanceKm: number;
+            durationMinutes: number;
+            polyline: Array<{ latitude: number; longitude: number }>;
+          };
+          if (!cancelled) setRoadRoute(data);
+        } catch {
           if (!cancelled) setRoadRoute(null);
-          return;
         }
-        const data = (await res.json()) as {
-          distanceKm: number;
-          durationMinutes: number;
-          polyline: Array<{ latitude: number; longitude: number }>;
-        };
-        if (!cancelled) setRoadRoute(data);
-      } catch {
-        if (!cancelled) setRoadRoute(null);
-      }
-    })();
+      })();
+    }, 450);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [driverPos, target, legId]);
 
@@ -250,22 +240,46 @@ export function TrackDriverScreen({
     return Date.now() - new Date(driverPos.updated_at).getTime() > 180_000;
   }, [driverPos]);
 
+  function fitMap() {
+    const points: Array<{ latitude: number; longitude: number }> = [];
+    if (driverPos) points.push({ latitude: driverPos.lat, longitude: driverPos.lng });
+    if (target) points.push({ latitude: target.lat, longitude: target.lng });
+    if (geocodedPickup && target?.label !== "Pickup") {
+      points.push({ latitude: geocodedPickup.lat, longitude: geocodedPickup.lng });
+    }
+    if (geocodedDropoff && target?.label !== "Dropoff") {
+      points.push({ latitude: geocodedDropoff.lat, longitude: geocodedDropoff.lng });
+    }
+    if (points.length === 0) return;
+    if (points.length === 1) {
+      mapRef.current?.animateToRegion({
+        ...points[0],
+        latitudeDelta: 0.05,
+        longitudeDelta: 0.05,
+      });
+      return;
+    }
+    mapRef.current?.fitToCoordinates(points, {
+      edgePadding: { top: 80, right: 50, bottom: 160, left: 50 },
+      animated: true,
+    });
+  }
+
   useEffect(() => {
-    if (!driverPos || !target) return;
-    mapRef.current?.fitToCoordinates(
-      [
-        { latitude: driverPos.lat, longitude: driverPos.lng },
-        { latitude: target.lat, longitude: target.lng },
-      ],
-      { edgePadding: { top: 100, right: 60, bottom: 120, left: 60 }, animated: true },
-    );
-  }, [driverPos, target]);
+    fitMap();
+  }, [driverPos, target, geocodedPickup, geocodedDropoff]);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    await loadLeg();
+    setRefreshing(false);
+  }
 
   if (loadError) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>{loadError}</Text>
-        <Pressable onPress={() => navigation.goBack()}>
+        <StatusBanner tone="error" title="Could not load map" subtitle={loadError} />
+        <Pressable onPress={() => navigation.goBack()} style={styles.linkBtn}>
           <Text style={styles.link}>Go back</Text>
         </Pressable>
       </View>
@@ -275,7 +289,8 @@ export function TrackDriverScreen({
   if (!leg) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color="#2563eb" />
+        <Text style={styles.loadingText}>Loading live map…</Text>
       </View>
     );
   }
@@ -283,10 +298,12 @@ export function TrackDriverScreen({
   if (!driverId) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.body}>No driver assigned to this leg yet.</Text>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Text style={styles.link}>Go back</Text>
-        </Pressable>
+        <ActionCard
+          title="No driver assigned yet"
+          body="Once dispatch assigns a driver, you can follow their live location here."
+          actionLabel="Go back"
+          onPress={() => navigation.goBack()}
+        />
       </View>
     );
   }
@@ -314,85 +331,161 @@ export function TrackDriverScreen({
 
   return (
     <View style={styles.container}>
-      <Pressable style={styles.backRow} onPress={() => navigation.goBack()}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
-      <Text style={styles.title}>Live tracking</Text>
-      <Text style={styles.meta}>
-        {LEG_STATUS_LABELS[leg.status]} · {target ? `Heading to ${target.label}` : "Map targets loading…"}
-      </Text>
-
-      {distanceEta && (
-        <View style={styles.banner}>
-          <Text style={styles.bannerTitle}>
-            ~{distanceEta.km.toFixed(1)} km · ~{distanceEta.mins} min
-          </Text>
-          <Text style={styles.bannerSub}>
-            {distanceEta.source === "road"
-              ? "Driving estimate via Google Directions."
-              : "Straight-line estimate; set EXPO_PUBLIC_ADMIN_API_URL for road ETA."}
-          </Text>
-        </View>
-      )}
-      {stale && driverPos && (
-        <Text style={styles.stale}>Last location update may be stale.</Text>
-      )}
-
-      <MapView ref={mapRef} style={styles.map} initialRegion={initialRegion}>
-        {driverPos && (
-          <Marker
-            coordinate={{ latitude: driverPos.lat, longitude: driverPos.lng }}
-            title="Driver"
-            pinColor="#2563eb"
-          />
-        )}
-        {target && (
-          <Marker
-            coordinate={{ latitude: target.lat, longitude: target.lng }}
-            title={target.label}
-            pinColor="#16a34a"
-          />
-        )}
-        {roadRoute && roadRoute.polyline.length > 1 && (
-          <Polyline
-            coordinates={roadRoute.polyline}
-            strokeColor="#2563eb"
-            strokeWidth={4}
-          />
-        )}
-      </MapView>
-
-      {!driverPos && (
-        <Text style={styles.hint}>
-          Waiting for the driver&apos;s GPS… They share location while the trip is active.
+      <View style={styles.header}>
+        <Pressable onPress={() => navigation.goBack()}>
+          <Text style={styles.back}>← Back</Text>
+        </Pressable>
+        <Text style={styles.title}>Live tracking</Text>
+        <Text style={styles.meta}>
+          {LEG_STATUS_LABELS[leg.status]}
+          {target ? ` · Heading to ${target.label}` : ""}
         </Text>
-      )}
+      </View>
+
+      {distanceEta ? (
+        <StatusBanner
+          tone="info"
+          title={`~${distanceEta.km.toFixed(1)} km · ~${distanceEta.mins} min`}
+          subtitle={
+            distanceEta.source === "road"
+              ? "Driving estimate via Google Directions."
+              : "Straight-line estimate. Set EXPO_PUBLIC_ADMIN_API_URL for road ETA."
+          }
+        />
+      ) : null}
+
+      {stale && driverPos ? (
+        <StatusBanner
+          tone="warning"
+          title="Location may be stale"
+          subtitle="The driver’s last GPS update was more than 3 minutes ago."
+        />
+      ) : null}
+
+      {!driverPos ? (
+        <StatusBanner
+          tone="info"
+          title="Waiting for driver GPS"
+          subtitle="Location sharing starts when the driver is en route or has you on board."
+        />
+      ) : null}
+
+      <View style={styles.mapWrap}>
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          initialRegion={initialRegion}
+          showsUserLocation={Platform.OS !== "web"}
+          showsMyLocationButton={false}
+        >
+          {driverPos && (
+            <Marker
+              coordinate={{ latitude: driverPos.lat, longitude: driverPos.lng }}
+              title="Driver"
+              pinColor="#2563eb"
+            />
+          )}
+          {geocodedPickup && (
+            <Marker
+              coordinate={{
+                latitude: geocodedPickup.lat,
+                longitude: geocodedPickup.lng,
+              }}
+              title="Pickup"
+              pinColor="#16a34a"
+            />
+          )}
+          {geocodedDropoff && (
+            <Marker
+              coordinate={{
+                latitude: geocodedDropoff.lat,
+                longitude: geocodedDropoff.lng,
+              }}
+              title="Dropoff"
+              pinColor="#dc2626"
+            />
+          )}
+          {roadRoute && roadRoute.polyline.length > 1 && (
+            <Polyline
+              coordinates={roadRoute.polyline}
+              strokeColor="#2563eb"
+              strokeWidth={4}
+            />
+          )}
+        </MapView>
+
+        <View style={styles.mapControls}>
+          <Pressable style={styles.controlBtn} onPress={fitMap}>
+            <Text style={styles.controlText}>Fit route</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.controlBtn, refreshing && styles.controlDisabled]}
+            onPress={onRefresh}
+            disabled={refreshing}
+          >
+            <Text style={styles.controlText}>{refreshing ? "…" : "Refresh"}</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.sheet}>
+        <Text style={styles.sheetLabel}>Pickup</Text>
+        <Text style={styles.sheetBody}>{leg.pickup_address}</Text>
+        <Text style={[styles.sheetLabel, styles.sheetGap]}>Dropoff</Text>
+        <Text style={styles.sheetBody}>{leg.dropoff_address}</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f8fafc" },
-  centered: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
-  backRow: { paddingTop: 48, paddingHorizontal: 20 },
-  back: { color: "#2563eb", fontSize: 16 },
-  title: { fontSize: 22, fontWeight: "700", color: "#0f172a", paddingHorizontal: 20, marginTop: 8 },
-  meta: { fontSize: 14, color: "#64748b", paddingHorizontal: 20, marginTop: 4 },
-  banner: {
-    marginHorizontal: 20,
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: "#eff6ff",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#bfdbfe",
+  centered: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    backgroundColor: "#f8fafc",
   },
-  bannerTitle: { fontSize: 17, fontWeight: "600", color: "#1e3a8a" },
-  bannerSub: { fontSize: 12, color: "#475569", marginTop: 4 },
-  stale: { color: "#b45309", fontSize: 13, paddingHorizontal: 20, marginTop: 8 },
-  map: { flex: 1, margin: 16, borderRadius: 12, overflow: "hidden" },
-  hint: { padding: 16, fontSize: 13, color: "#64748b", textAlign: "center" },
-  errorText: { color: "#b91c1c", textAlign: "center", marginBottom: 16 },
-  body: { fontSize: 16, color: "#334155", marginBottom: 16 },
-  link: { color: "#2563eb", fontSize: 16 },
+  header: { paddingTop: 48, paddingHorizontal: 20, paddingBottom: 4 },
+  back: { color: "#2563eb", fontSize: 16, fontWeight: "500" },
+  title: { fontSize: 24, fontWeight: "700", color: "#0f172a", marginTop: 8 },
+  meta: { fontSize: 14, color: "#64748b", marginTop: 4 },
+  mapWrap: { flex: 1, margin: 16, borderRadius: 16, overflow: "hidden", position: "relative" },
+  map: { flex: 1 },
+  mapControls: {
+    position: "absolute",
+    right: 12,
+    top: 12,
+    gap: 8,
+  },
+  controlBtn: {
+    backgroundColor: "rgba(15, 23, 42, 0.88)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  controlDisabled: { opacity: 0.6 },
+  controlText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  sheet: {
+    marginHorizontal: 16,
+    marginBottom: 20,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  sheetLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#64748b",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  sheetGap: { marginTop: 12 },
+  sheetBody: { marginTop: 4, fontSize: 15, color: "#0f172a", lineHeight: 22 },
+  loadingText: { marginTop: 12, color: "#64748b" },
+  linkBtn: { marginTop: 16 },
+  link: { color: "#2563eb", fontSize: 16, fontWeight: "600" },
 });

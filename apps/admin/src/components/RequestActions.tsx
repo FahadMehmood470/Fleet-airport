@@ -6,6 +6,7 @@ import {
   approveCustomerRequestWithOptionalCharge,
   updateCustomerRequest,
 } from "@/app/actions/requests";
+import { swalConfirm, swalError, swalSuccess } from "@/lib/swal";
 
 type Props = {
   requestId: string;
@@ -21,7 +22,6 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
   const [chargeDesc, setChargeDesc] = useState("");
   const [chargeAmount, setChargeAmount] = useState("");
   const [chargeCurrency, setChargeCurrency] = useState("GBP");
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (status !== "pending") {
@@ -29,24 +29,31 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
   }
 
   function reject() {
-    setError(null);
     startTransition(async () => {
+      const ok = await swalConfirm({
+        title: "Reject this request?",
+        text: "The customer will see this request as rejected.",
+        confirmText: "Reject",
+        danger: true,
+      });
+      if (!ok) return;
+
       const res = await updateCustomerRequest({
         id: requestId,
         status: "rejected",
         adminNotes: notes || null,
       });
       if ("error" in res && res.error) {
-        setError(res.error);
+        await swalError("Reject failed", res.error);
         return;
       }
+      await swalSuccess("Rejected", "Request marked as rejected.");
       router.push("/requests");
       router.refresh();
     });
   }
 
   function approve() {
-    setError(null);
     startTransition(async () => {
       const res = await approveCustomerRequestWithOptionalCharge({
         requestId,
@@ -57,9 +64,10 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
         chargeCurrency,
       });
       if ("error" in res && res.error) {
-        setError(res.error);
+        await swalError("Approve failed", res.error);
         return;
       }
+      await swalSuccess("Approved", "You can fulfill this on the journey page next.");
       router.push("/requests");
       router.refresh();
     });
@@ -73,7 +81,7 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          className="fleet-input"
           placeholder="Visible in admin; customer sees status only (not notes in app MVP)."
         />
       </div>
@@ -95,7 +103,7 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
             <input
               value={chargeDesc}
               onChange={(e) => setChargeDesc(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="fleet-input"
               placeholder="e.g. Extra airport transfer 15 May"
             />
           </div>
@@ -107,7 +115,7 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
               type="number"
               min={0}
               step={0.01}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="fleet-input"
             />
           </div>
           <div>
@@ -115,7 +123,7 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
             <select
               value={chargeCurrency}
               onChange={(e) => setChargeCurrency(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="fleet-input"
             >
               <option value="GBP">GBP</option>
               <option value="SAR">SAR</option>
@@ -125,18 +133,12 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
         </div>
       )}
 
-      {error && (
-        <p className="text-sm text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
           disabled={pending}
           onClick={approve}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          className="fleet-btn-primary"
         >
           Approve
         </button>
@@ -144,13 +146,13 @@ export function RequestActions({ requestId, journeyId, requestType, status }: Pr
           type="button"
           disabled={pending}
           onClick={reject}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+          className="fleet-btn-secondary"
         >
           Reject
         </button>
         <a
           href={`/journeys/${journeyId}`}
-          className="inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium text-brand-600 hover:underline"
+          className="inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold text-brand-600 hover:underline"
         >
           Open journey
         </a>

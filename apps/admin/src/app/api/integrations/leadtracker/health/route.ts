@@ -2,21 +2,18 @@ import {
   getLeadtrackerIntegrationChecks,
   leadtrackerIntegrationReady,
 } from "@/lib/integrations/leadtracker/integration-config";
+import { authorizeSharedSecret } from "@/lib/security/shared-secret";
 import { createServiceClient } from "@/lib/supabase/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function authorize(request: Request): boolean | "missing" {
-  const secret = process.env.LEADTRACKER_INTEGRATION_SECRET?.trim();
-  if (!secret) return "missing";
-  const auth = request.headers.get("authorization")?.trim();
-  if (auth === `Bearer ${secret}`) return true;
-  return request.headers.get("x-leadtracker-secret")?.trim() === secret;
-}
-
 export async function GET(request: Request) {
-  const auth = authorize(request);
+  const auth = authorizeSharedSecret(
+    request,
+    process.env.LEADTRACKER_INTEGRATION_SECRET,
+    "x-leadtracker-secret",
+  );
   if (auth !== true) {
     return Response.json(
       { ok: false, error: "unauthorized", service: "leadtracker-integration" },

@@ -1,8 +1,10 @@
 "use client";
 
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
 import { geocodeLegFromAddresses, updateLegCoordinates } from "@/app/actions/legs";
+import { LegMapPicker } from "@/components/LegMapPicker";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 
 type Props = {
   legId: string;
@@ -23,6 +25,13 @@ function hasCoords(lat: number | null, lng: number | null): boolean {
   return lat != null && lng != null;
 }
 
+function parseOptional(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function LegCoordinatesForm({
   legId,
   journeyId,
@@ -38,9 +47,32 @@ export function LegCoordinatesForm({
   const [pickupLngValue, setPickupLngValue] = useState(formatCoord(pickupLng));
   const [dropoffLatValue, setDropoffLatValue] = useState(formatCoord(dropoffLat));
   const [dropoffLngValue, setDropoffLngValue] = useState(formatCoord(dropoffLng));
+  const [activePoint, setActivePoint] = useState<"pickup" | "dropoff">("pickup");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const pickupPoint = useMemo(() => {
+    const lat = parseOptional(pickupLatValue);
+    const lng = parseOptional(pickupLngValue);
+    return lat != null && lng != null ? { lat, lng } : null;
+  }, [pickupLatValue, pickupLngValue]);
+
+  const dropoffPoint = useMemo(() => {
+    const lat = parseOptional(dropoffLatValue);
+    const lng = parseOptional(dropoffLngValue);
+    return lat != null && lng != null ? { lat, lng } : null;
+  }, [dropoffLatValue, dropoffLngValue]);
+
+  const onPointChange = useCallback((point: "pickup" | "dropoff", coords: { lat: number; lng: number }) => {
+    if (point === "pickup") {
+      setPickupLatValue(String(coords.lat));
+      setPickupLngValue(String(coords.lng));
+    } else {
+      setDropoffLatValue(String(coords.lat));
+      setDropoffLngValue(String(coords.lng));
+    }
+  }, []);
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -57,9 +89,13 @@ export function LegCoordinatesForm({
       });
       if ("error" in res && res.error) {
         setError(res.error);
+        const { swalError } = await import("@/lib/swal");
+        await swalError("Save failed", res.error);
         return;
       }
       setMessage("Coordinates saved.");
+      const { swalSuccess } = await import("@/lib/swal");
+      await swalSuccess("Coordinates saved", "Live map and ETA can use these points now.");
       router.refresh();
     });
   }
@@ -71,6 +107,8 @@ export function LegCoordinatesForm({
       const res = await geocodeLegFromAddresses({ legId, journeyId });
       if ("error" in res && res.error) {
         setError(res.error);
+        const { swalError } = await import("@/lib/swal");
+        await swalError("Geocode failed", res.error);
         return;
       }
       if ("pickup" in res && res.pickup && "dropoff" in res && res.dropoff) {
@@ -79,6 +117,8 @@ export function LegCoordinatesForm({
         setDropoffLatValue(String(res.dropoff.lat));
         setDropoffLngValue(String(res.dropoff.lng));
         setMessage("Coordinates geocoded from addresses.");
+        const { swalSuccess } = await import("@/lib/swal");
+        await swalSuccess("Geocoded", "Pickup and dropoff were filled from the addresses.");
       }
       router.refresh();
     });
@@ -93,8 +133,8 @@ export function LegCoordinatesForm({
         <div>
           <h4 className="text-sm font-medium text-slate-900">Map coordinates</h4>
           <p className="mt-1 text-xs text-slate-600">
-            Used for live driver tracking and road ETA. Leave blank to fall back to device geocoding
-            in the customer app.
+            Used for live driver tracking and road ETA. Leave blank to fall back to device
+            geocoding in the customer app.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
@@ -118,6 +158,16 @@ export function LegCoordinatesForm({
       <p className="mt-3 text-xs text-slate-500">
         {pickupAddress} → {dropoffAddress}
       </p>
+
+      <div className="mt-4">
+        <LegMapPicker
+          pickup={pickupPoint}
+          dropoff={dropoffPoint}
+          activePoint={activePoint}
+          onActivePointChange={setActivePoint}
+          onPointChange={onPointChange}
+        />
+      </div>
 
       <form onSubmit={save} className="mt-4 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -169,12 +219,8 @@ export function LegCoordinatesForm({
           </div>
         </div>
 
-        {error && (
-          <p className="text-sm text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-        {message && <p className="text-sm text-emerald-700">{message}</p>}
+        {error && <InlineAlert tone="error">{error}</InlineAlert>}
+        {message && <InlineAlert tone="success">{message}</InlineAlert>}
 
         <div className="flex flex-wrap gap-2">
           <button

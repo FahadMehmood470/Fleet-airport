@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { dbInsert, dbUpdate } from "@/lib/supabase/db";
 import { createAdminDataClient } from "@/lib/supabase/admin-data";
-import { requireAdmin } from "@/lib/auth";
+import { requireOpsAdmin } from "@/lib/auth";
 import { geocodeAddress } from "@/lib/geocoding/google";
 import { isTerminalLegStatus } from "@/lib/legs/terminal-status";
 import type { Database } from "@fleet/shared";
@@ -56,7 +56,7 @@ export async function updateLegCoordinates(input: {
   dropoffLat: string;
   dropoffLng: string;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const editable = await assertLegEditable(supabase, input.legId);
@@ -90,7 +90,7 @@ export async function geocodeLegFromAddresses(input: {
   legId: string;
   journeyId: string;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const editable = await assertLegEditable(supabase, input.legId);
@@ -223,7 +223,7 @@ export async function createExtraLegFromRequest(input: {
   dropoffLat?: string;
   dropoffLng?: string;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const check = await assertRequestAwaitingFulfillment(supabase, input.requestId, "extra_trip");
@@ -294,7 +294,7 @@ export async function applyScheduleChangeFromRequest(input: {
   pickupAddress: string;
   dropoffAddress: string;
 }) {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const check = await assertRequestAwaitingFulfillment(supabase, input.requestId, "change_schedule");

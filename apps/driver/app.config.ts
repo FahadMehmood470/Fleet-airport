@@ -11,8 +11,16 @@ export default {
     version: "1.0.0",
     orientation: "portrait",
     userInterfaceStyle: "light",
+    platforms: ["ios", "android"],
     ios: { supportsTablet: true, bundleIdentifier: "com.fleetairport.driver" },
-    android: { package: "com.fleetairport.driver" },
+    android: {
+      package: "com.fleetairport.driver",
+      config: {
+        googleMaps: {
+          apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? "",
+        },
+      },
+    },
     plugins: [
       [
         "expo-location",

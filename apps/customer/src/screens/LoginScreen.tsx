@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,7 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { CUSTOMER_PASSWORD_RESET_REDIRECT_URL, resolveUserRole } from "@fleet/mobile";
+import {
+  CUSTOMER_PASSWORD_RESET_REDIRECT_URL,
+  resolveUserRole,
+  useSweetAlert,
+} from "@fleet/mobile";
 import { supabase } from "../supabase";
 import type { CustomerScreenProps } from "../navigationTypes";
 
@@ -19,12 +22,13 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const sweet = useSweetAlert();
 
   async function signIn() {
     setLoading(true);
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      Alert.alert("Sign in failed", error.message);
+      sweet.error("Sign in failed", error.message);
       setLoading(false);
       return;
     }
@@ -36,7 +40,7 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
     const role = await resolveUserRole(supabase, user);
     if (role !== "customer") {
       await supabase.auth.signOut();
-      Alert.alert("Wrong account", "This app is for travelers only. Use the driver app instead.");
+      sweet.error("Wrong account", "This app is for travelers only. Use the driver app instead.");
       setLoading(false);
       return;
     }
@@ -47,7 +51,7 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
   async function forgotPassword() {
     const trimmed = email.trim();
     if (!trimmed) {
-      Alert.alert("Email required", "Enter your email above, then tap Forgot password.");
+      sweet.info("Email required", "Enter your email above, then tap Forgot password.");
       return;
     }
     setResetting(true);
@@ -56,10 +60,10 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
     });
     setResetting(false);
     if (error) {
-      Alert.alert("Could not send email", error.message);
+      sweet.error("Could not send email", error.message);
       return;
     }
-    Alert.alert(
+    sweet.success(
       "Check your email",
       "We sent a link to set your password. Open it, choose a password, then return here to sign in.",
     );
@@ -70,11 +74,15 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.container}
     >
+      {sweet.SweetHost}
+      <View style={styles.heroGlow} />
+      <Text style={styles.kicker}>Traveler</Text>
       <Text style={styles.title}>Fleet Airport</Text>
-      <Text style={styles.subtitle}>Your trips</Text>
+      <Text style={styles.subtitle}>Your trips, live tracking, and requests</Text>
       <TextInput
         style={styles.input}
         placeholder="Email"
+        placeholderTextColor="#94a3b8"
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
@@ -83,6 +91,7 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
       <TextInput
         style={styles.input}
         placeholder="Password"
+        placeholderTextColor="#94a3b8"
         secureTextEntry
         value={password}
         onChangeText={setPassword}
@@ -112,28 +121,50 @@ export function LoginScreen({ navigation }: CustomerScreenProps<"Login">) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#0f172a" },
-  title: { fontSize: 28, fontWeight: "700", color: "#f8fafc" },
-  subtitle: { fontSize: 16, color: "#94a3b8", marginBottom: 32 },
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 28,
+    backgroundColor: "#07111f",
+  },
+  heroGlow: {
+    position: "absolute",
+    top: 80,
+    alignSelf: "center",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(37, 99, 235, 0.22)",
+  },
+  kicker: {
+    color: "#93c5fd",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    marginBottom: 8,
+  },
+  title: { fontSize: 34, fontWeight: "800", color: "#f8fafc" },
+  subtitle: { fontSize: 15, color: "#94a3b8", marginBottom: 28, marginTop: 8, lineHeight: 22 },
   input: {
-    backgroundColor: "#1e293b",
+    backgroundColor: "#122033",
     borderWidth: 1,
-    borderColor: "#334155",
-    borderRadius: 12,
-    padding: 14,
+    borderColor: "#243447",
+    borderRadius: 14,
+    padding: 15,
     marginBottom: 12,
     fontSize: 16,
     color: "#f1f5f9",
   },
   button: {
-    backgroundColor: "#3b82f6",
-    borderRadius: 12,
+    backgroundColor: "#2563eb",
+    borderRadius: 14,
     padding: 16,
     alignItems: "center",
     marginTop: 8,
   },
   buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  linkButton: { marginTop: 16, alignItems: "center", padding: 8 },
-  linkText: { color: "#93c5fd", fontSize: 14 },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  linkButton: { marginTop: 18, alignItems: "center", padding: 8 },
+  linkText: { color: "#93c5fd", fontSize: 14, fontWeight: "600" },
 });

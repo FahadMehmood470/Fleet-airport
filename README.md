@@ -25,6 +25,8 @@ fleet-airport/
 
 ## First-time setup
 
+See also **[docs/SETUP-MAPS-UI.md](docs/SETUP-MAPS-UI.md)** for Google Maps keys, SweetAlert UI checks, and speed tips.
+
 ### 1. Install dependencies
 
 ```bash
@@ -36,6 +38,14 @@ npm install
 
 Copy `apps/admin/.env.local.example` → `apps/admin/.env.local` with your Supabase URL + anon key.
 
+For maps / geocoding / road ETA also set:
+
+```
+GOOGLE_MAPS_DIRECTIONS_KEY=<server key — Directions + Geocoding APIs>
+NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=<optional browser key — Maps JavaScript API>
+SUPABASE_SERVICE_ROLE_KEY=<service_role secret>
+```
+
 ### 3. Mobile apps — environment
 
 In **each** of `apps/customer` and `apps/driver`, create a `.env` file (see `.env.example` in those folders):
@@ -43,6 +53,8 @@ In **each** of `apps/customer` and `apps/driver`, create a `.env` file (see `.en
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://traybgperdtzvthjaolc.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=<your anon or publishable key>
+EXPO_PUBLIC_ADMIN_API_URL=http://<your-lan-ip>:3000
+EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY=<optional Android Maps SDK key>
 ```
 
 **Customer app only (optional, for Android MapView):**
@@ -53,7 +65,7 @@ EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY=<Google Maps SDK for Android key>
 
 iOS uses Apple Maps via `react-native-maps` and does not need this key.
 
-Use the **same** Supabase project keys as the admin app.
+Use the **same** Supabase project keys as the admin app. On a physical phone, `EXPO_PUBLIC_ADMIN_API_URL` must be your PC’s LAN IP (not `localhost`).
 
 ### 4. Users & roles
 
@@ -156,18 +168,27 @@ npm run test
 
 - While a leg is **`en_route_to_pickup`** or **`passenger_on_board`**, foreground GPS is streamed to `driver_positions` (throttled)
 - When a leg is **completed** or **cancelled**, the driver row is **deleted** so sharing stops
+- Leg detail shows a **map** (pickup / dropoff / you), optional road ETA, and **Open in Google/Apple Maps**
 
 ### Customer app
 
 - On a leg with a driver and status in *driver assigned → on board*, **“Live map & ETA”** opens **`TrackDriver`**
-- Map shows **driver** and **pickup** (before `passenger_on_board`) or **dropoff** (during `passenger_on_board`)
-- **Distance / ETA** use **Haversine** + a **rough driving factor** (not Google Directions); label in UI explains this
+- Map shows **driver**, **pickup**, and **dropoff**, plus a route polyline when road ETA is configured
+- **Distance / ETA** prefer Google Directions via admin; otherwise Haversine + rough driving factor
 - If coordinates are missing on the leg, **expo-location** geocoding is used when permission is granted
+- Use **Expo Go** (not the browser) for maps — `react-native-maps` is mobile-first
+
+### Admin map coordinates
+
+- Journey detail → each leg → **Map coordinates**: geocode from addresses, edit lat/lng, or click the map (requires `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`)
 
 ### Configuration
 
 - Grant **location permission** on both apps when prompted
-- For **Android** map tiles, add `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY` (Maps SDK for Android enabled in Google Cloud)
+- For **Android** map tiles, add `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY` (Maps SDK for Android) to **both** `apps/customer/.env` and `apps/driver/.env`
+- Server geocoding / Directions: `GOOGLE_MAPS_DIRECTIONS_KEY` in `apps/admin/.env.local`
+- Optional admin map picker: `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript API)
+- Road ETA on phones: `EXPO_PUBLIC_ADMIN_API_URL=http://<your-lan-ip>:3000` (not `localhost` on a physical device)
 
 ### Push notifications (driver)
 
@@ -206,11 +227,13 @@ No extra env vars beyond existing Supabase keys. Aviationstack (`AVIATIONSTACK_A
 
 ## Phase 6 — Automation & polish
 
-### Road ETA (customer live map)
+### Road ETA (customer + driver maps)
 
-- Set **`EXPO_PUBLIC_ADMIN_API_URL`** in `apps/customer/.env` to your admin base URL (e.g. `http://localhost:3000` in dev).
-- Set **`GOOGLE_MAPS_DIRECTIONS_KEY`** in `apps/admin/.env.local` (Directions API enabled in Google Cloud).
-- **Track driver** map calls `GET /api/legs/{legId}/directions` with the customer session token and shows **driving distance/time** plus a route **polyline** when available; otherwise falls back to Haversine.
+- Set **`EXPO_PUBLIC_ADMIN_API_URL`** in `apps/customer/.env` and `apps/driver/.env` to your admin base URL.
+  - Simulator/emulator: `http://localhost:3000`
+  - Physical phone: `http://10.x.x.x:3000` (your PC LAN IP)
+- Set **`GOOGLE_MAPS_DIRECTIONS_KEY`** in `apps/admin/.env.local` (enable **Directions API** + **Geocoding API** in Google Cloud).
+- Live maps call `GET /api/legs/{legId}/directions` with the session token and show **driving distance/time** plus a **polyline** when available; otherwise fall back to Haversine.
 
 ### Manual cron test
 

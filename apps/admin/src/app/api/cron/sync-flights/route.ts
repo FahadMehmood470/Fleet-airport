@@ -1,21 +1,14 @@
 import { syncAllActiveFlights } from "@/lib/flights/sync-active-flights";
+import { authorizeSharedSecret } from "@/lib/security/shared-secret";
 import { createServiceClient } from "@/lib/supabase/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function authorize(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
-  const auth = request.headers.get("authorization");
-  if (auth === `Bearer ${secret}`) return true;
-  const header = request.headers.get("x-cron-secret");
-  return header === secret;
-}
-
 /** Vercel Cron / external scheduler — syncs active journey flights from Aviationstack. */
 export async function GET(request: Request) {
-  if (!authorize(request)) {
+  const auth = authorizeSharedSecret(request, process.env.CRON_SECRET, "x-cron-secret");
+  if (auth !== true) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 

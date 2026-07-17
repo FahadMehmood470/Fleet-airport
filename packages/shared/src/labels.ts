@@ -58,3 +58,7 @@ export const USER_ROLE_LABELS = {
 
 export const STAFF_ROLES = ["super_admin", "admin", "accountant"] as const;
 export const USER_MANAGER_ROLES = ["super_admin", "admin"] as const;
+/** Ops staff who may mutate journeys, legs, dispatch, requests (not accountants). */
+export const OPS_ADMIN_ROLES = ["super_admin", "admin"] as const;
+/** Minimum password length for created / reset accounts. */
+export const MIN_PASSWORD_LENGTH = 12;

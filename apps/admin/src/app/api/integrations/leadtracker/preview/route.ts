@@ -2,17 +2,10 @@ import {
   previewLeadtrackerInvoice,
   type LeadtrackerInvoicePayload,
 } from "@/lib/integrations/leadtracker/map-invoice-to-journey";
+import { authorizeSharedSecret } from "@/lib/security/shared-secret";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function authorize(request: Request): boolean | "missing" {
-  const secret = process.env.LEADTRACKER_INTEGRATION_SECRET?.trim();
-  if (!secret) return "missing";
-  const auth = request.headers.get("authorization")?.trim();
-  if (auth === `Bearer ${secret}`) return true;
-  return request.headers.get("x-leadtracker-secret")?.trim() === secret;
-}
 
 function formatLocal(iso: string): string {
   const d = new Date(iso);
@@ -25,7 +18,11 @@ function formatLocal(iso: string): string {
 }
 
 export async function POST(request: Request) {
-  const auth = authorize(request);
+  const auth = authorizeSharedSecret(
+    request,
+    process.env.LEADTRACKER_INTEGRATION_SECRET,
+    "x-leadtracker-secret",
+  );
   if (auth === "missing") {
     return Response.json(
       { ok: false, error: "Integration secret not configured on Fleet server" },

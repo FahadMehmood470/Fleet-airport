@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { MIN_PASSWORD_LENGTH } from "@fleet/shared";
 import { requireUserManager } from "@/lib/auth";
 import {
   assignableRolesFor,
@@ -37,8 +38,8 @@ export async function createManagedUser(input: {
     return { error: "Enter a valid email address." };
   }
   if (!fullName) return { error: "Full name is required." };
-  if (password.length < 8) {
-    return { error: "Password must be at least 8 characters." };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` };
   }
   if (!assignableRolesFor(actorProfile.role).includes(role)) {
     return { error: "You cannot create a user with that role." };

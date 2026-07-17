@@ -15,6 +15,14 @@ type JourneyListRow = Pick<
   profiles: { full_name: string } | null;
 };
 
+const STATUS_BADGE: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-700",
+  confirmed: "bg-blue-100 text-blue-800",
+  in_progress: "bg-indigo-100 text-indigo-800",
+  completed: "bg-emerald-100 text-emerald-800",
+  cancelled: "bg-rose-100 text-rose-800",
+};
+
 export default async function JourneysPage() {
   await requireAdmin();
   const supabase = await createAdminDataClient();
@@ -34,37 +42,38 @@ export default async function JourneysPage() {
       profiles!journeys_customer_id_fkey ( full_name )
     `,
     )
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(100);
 
   const journeys = (journeyRows ?? []) as unknown as JourneyListRow[];
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Journeys</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">
+            Dispatch
+          </p>
+          <h1 className="font-display mt-1 text-3xl font-bold text-slate-900">Journeys</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Airport transfer packages with three scheduled legs
+            Airport transfer packages with scheduled legs
           </p>
         </div>
-        <Link
-          href="/journeys/new"
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
+        <Link href="/journeys/new" className="fleet-btn-primary">
           New journey
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="fleet-card overflow-hidden">
         <table className="min-w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+          <thead className="border-b border-slate-200 bg-slate-50/80 text-slate-600">
             <tr>
-              <th className="px-4 py-3 font-medium">Reference</th>
-              <th className="px-4 py-3 font-medium">Customer</th>
-              <th className="px-4 py-3 font-medium">Country</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Invoice</th>
-              <th className="px-4 py-3 font-medium">Trip dates</th>
+              <th className="px-4 py-3 font-semibold">Reference</th>
+              <th className="px-4 py-3 font-semibold">Customer</th>
+              <th className="px-4 py-3 font-semibold">Country</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">Invoice</th>
+              <th className="px-4 py-3 font-semibold">Trip dates</th>
             </tr>
           </thead>
           <tbody>
@@ -73,42 +82,48 @@ export default async function JourneysPage() {
                 const customer = j.profiles as { full_name: string } | null;
                 const inv = j.invoice_status as keyof typeof INVOICE_STATUS_LABELS;
                 return (
-                  <tr key={j.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="px-4 py-3">
+                  <tr
+                    key={j.id}
+                    className="border-b border-slate-100 transition hover:bg-blue-50/40"
+                  >
+                    <td className="px-4 py-3.5">
                       <Link
                         href={`/journeys/${j.id}`}
-                        className="font-medium text-brand-600 hover:underline"
+                        prefetch
+                        className="font-semibold text-brand-600 hover:underline"
                       >
                         {j.reference_code}
                       </Link>
                     </td>
-                    <td className="px-4 py-3">{customer?.full_name ?? "—"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">{customer?.full_name ?? "—"}</td>
+                    <td className="px-4 py-3.5">
                       {COUNTRY_LABELS[j.country as keyof typeof COUNTRY_LABELS]}
                     </td>
-                    <td className="px-4 py-3">
-                      {
-                        JOURNEY_STATUS_LABELS[
-                          j.status as keyof typeof JOURNEY_STATUS_LABELS
-                        ]
-                      }
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`fleet-badge ${STATUS_BADGE[j.status] ?? "bg-slate-100 text-slate-700"}`}
+                      >
+                        {
+                          JOURNEY_STATUS_LABELS[
+                            j.status as keyof typeof JOURNEY_STATUS_LABELS
+                          ]
+                        }
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3.5 text-slate-600">
                       {INVOICE_STATUS_LABELS[inv] ?? inv}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3.5 text-slate-600">
                       {j.trip_start ?? "—"}
-                      {j.trip_end && j.trip_end !== j.trip_start
-                        ? ` → ${j.trip_end}`
-                        : ""}
+                      {j.trip_end ? ` → ${j.trip_end}` : ""}
                     </td>
                   </tr>
                 );
               })
             ) : (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                  No journeys yet. Create your first package journey.
+                <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                  No journeys yet. Create one to get started.
                 </td>
               </tr>
             )}

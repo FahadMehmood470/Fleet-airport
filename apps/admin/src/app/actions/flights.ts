@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { syncJourneyFlight } from "@/lib/flights/sync-flight-core";
 import { createAdminDataClient } from "@/lib/supabase/admin-data";
-import { requireAdmin } from "@/lib/auth";
+import { requireOpsAdmin } from "@/lib/auth";
 
 export type SyncFlightResult =
   | { success: true; message: string }
@@ -17,7 +17,7 @@ export async function syncFlightFromProvider(input: {
   journeyId: string;
   adjustLeg1Pickup: boolean;
 }): Promise<SyncFlightResult> {
-  await requireAdmin();
+  await requireOpsAdmin();
 
   const key = process.env.AVIATIONSTACK_ACCESS_KEY?.trim();
   if (!key) {

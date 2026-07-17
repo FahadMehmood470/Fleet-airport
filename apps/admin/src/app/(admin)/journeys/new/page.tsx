@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { CreateJourneyForm } from "@/components/CreateJourneyForm";
 import type { Database } from "@fleet/shared";
-import { requireAdmin } from "@/lib/auth";
+import { requireOpsAdmin } from "@/lib/auth";
 import { createAdminDataClient } from "@/lib/supabase/admin-data";
 
 type CustomerOption = Pick<Database["public"]["Tables"]["profiles"]["Row"], "id" | "full_name">;
 
 export default async function NewJourneyPage() {
-  await requireAdmin();
+  await requireOpsAdmin();
   const supabase = await createAdminDataClient();
 
   const { data: customerRows } = await supabase
